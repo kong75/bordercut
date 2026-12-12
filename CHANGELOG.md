@@ -4,6 +4,16 @@ All notable changes to BorderCut are documented here. The project follows Semant
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-12
+
+### Added
+
+- Link to the [live browser demo](https://kong75.github.io/bordercut-web/) from the GitHub and npm READMEs. The algorithm and package API are unchanged.
+
+### Maintenance
+
+- Refresh development and example dependencies in the npm lockfile to resolve audit findings.
+
 ## 0.2.0 - 2026-09-15
 
 ### Fixed
