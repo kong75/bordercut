@@ -74,7 +74,7 @@ interface StrokeRegionWorkspace {
   componentId: number;
 }
 
-export const DEFAULT_OPTIONS: Readonly<RemovalOptions> = {
+export const DEFAULT_OPTIONS: Readonly<RemovalOptions> = Object.freeze({
   tolerance: 46,
   edgeProtection: 58,
   feather: 2,
@@ -82,7 +82,8 @@ export const DEFAULT_OPTIONS: Readonly<RemovalOptions> = {
   protectCenter: true,
   recoverPaleSubject: true,
   interiorBackground: false,
-};
+  refineEdges: false,
+});
 
 const NUMERIC_OPTION_RANGES = {
   tolerance: [0, 100],
@@ -98,6 +99,7 @@ const BOOLEAN_OPTION_NAMES = [
   'protectCenter',
   'recoverPaleSubject',
   'interiorBackground',
+  'refineEdges',
 ] as const;
 
 const OPTION_NAMES = new Set<string>([
@@ -261,8 +263,7 @@ function resolveGuidance(
     }
   }
 
-  const samples = guidance.samples ?? [];
-  const strokes = guidance.strokes ?? [];
+  const { samples = [], strokes = [] } = guidance;
   validateSamples(samples, width, height);
   validateStrokes(strokes, width, height);
   return { samples, strokes };
@@ -277,21 +278,17 @@ function rasterizeStrokeIntoGuidance(
   height: number,
 ): StrokeBounds {
   const value = stroke.kind === 'background' ? 1 : 2;
-  const first = stroke.points[0];
-  const segments = stroke.points.length === 1 && first ? [[first, first] as const] : [];
-  for (let index = 1; index < stroke.points.length; index += 1) {
-    const start = stroke.points[index - 1];
-    const end = stroke.points[index];
-    if (start && end) segments.push([start, end]);
-  }
-
   const bounds: StrokeBounds = {
     minX: width - 1,
     maxX: 0,
     minY: height - 1,
     maxY: 0,
   };
-  for (const [start, end] of segments) {
+  // Handle a single point as one zero-length segment.
+  const points = stroke.points;
+  for (let i = points.length === 1 ? 0 : 1; i < points.length; i++) {
+    const start = points[Math.max(0, i - 1)]!;
+    const end = points[i]!;
     const minX = Math.max(0, Math.floor(Math.min(start.x, end.x) - stroke.radius));
     const maxX = Math.min(width - 1, Math.ceil(Math.max(start.x, end.x) + stroke.radius));
     const minY = Math.max(0, Math.floor(Math.min(start.y, end.y) - stroke.radius));
@@ -366,7 +363,7 @@ const readColor = (image: PixelImage, x: number, y: number): [number, number, nu
   ];
 };
 
-function collectSamples(image: PixelImage): ColorSample[] {
+function collectSamples(image: PixelImage, visibleOnly: boolean): ColorSample[] {
   const { width, height } = image;
   const perimeter = Math.max(1, width * 2 + height * 2 - 4);
   const step = Math.max(1, Math.ceil(perimeter / 1800));
@@ -375,6 +372,7 @@ function collectSamples(image: PixelImage): ColorSample[] {
   const push = (x: number, y: number, corner = -1): void => {
     const px = clamp(Math.round(x), 0, width - 1);
     const py = clamp(Math.round(y), 0, height - 1);
+    if (visibleOnly && image.data[pixelOffset(px, py, width) + 3] === 0) return;
     const [r, g, b] = readColor(image, px, py);
     samples.push({
       r,
@@ -405,17 +403,13 @@ function collectSamples(image: PixelImage): ColorSample[] {
 }
 
 function makeClusters(samples: ColorSample[]): Cluster[] {
-  const clusterCount = Math.min(3, Math.max(1, samples.length));
+  const clusterCount = Math.min(3, samples.length);
   const seeds: Array<[number, number, number]> = [];
-  const first = samples[0] ?? {
-    r: 255,
-    g: 255,
-    b: 255,
-  };
+  const first = samples[0]!;
   seeds.push([first.r, first.g, first.b]);
 
   while (seeds.length < clusterCount) {
-    let farthest = samples[0] ?? first;
+    let farthest = first;
     let farthestDistance = -1;
     for (const sample of samples) {
       let nearest = Number.POSITIVE_INFINITY;
@@ -553,66 +547,46 @@ function makeClusters(samples: ColorSample[]): Cluster[] {
   return accepted;
 }
 
-function solve3x3(matrix: number[][], vector: number[]): [number, number, number] | null {
-  const augmented = matrix.map((row, index) => [
-    row[0] ?? 0,
-    row[1] ?? 0,
-    row[2] ?? 0,
-    vector[index] ?? 0,
-  ]);
+type Triple = [number, number, number];
+
+function solve3x3(matrix: Triple[], vector: Triple): Triple | null {
+  const augmented = matrix.map((row, index) => [...row, vector[index]!]);
 
   for (let column = 0; column < 3; column += 1) {
     let pivot = column;
     for (let row = column + 1; row < 3; row += 1) {
-      if (Math.abs(augmented[row]?.[column] ?? 0) > Math.abs(augmented[pivot]?.[column] ?? 0)) {
-        pivot = row;
-      }
+      if (Math.abs(augmented[row]![column]!) > Math.abs(augmented[pivot]![column]!)) pivot = row;
     }
-    const pivotRow = augmented[pivot];
-    if (!pivotRow || Math.abs(pivotRow[column] ?? 0) < 1e-8) return null;
-    [augmented[column], augmented[pivot]] = [pivotRow, augmented[column] ?? pivotRow];
-
-    const row = augmented[column];
-    if (!row) return null;
-    const divisor = row[column] ?? 1;
-    for (let index = column; index < 4; index += 1) row[index] = (row[index] ?? 0) / divisor;
-
-    for (let other = 0; other < 3; other += 1) {
-      if (other === column) continue;
-      const otherRow = augmented[other];
-      if (!otherRow) continue;
-      const factor = otherRow[column] ?? 0;
-      for (let index = column; index < 4; index += 1) {
-        otherRow[index] = (otherRow[index] ?? 0) - factor * (row[index] ?? 0);
-      }
+    const row = augmented[pivot]!;
+    const divisor = row[column]!;
+    if (Math.abs(divisor) < 1e-8) return null;
+    augmented[pivot] = augmented[column]!;
+    augmented[column] = row;
+    for (let i = column; i < 4; i++) row[i] = row[i]! / divisor;
+    for (const other of augmented) {
+      if (other === row) continue;
+      const factor = other[column]!;
+      for (let i = column; i < 4; i++) other[i] = other[i]! - factor * row[i]!;
     }
   }
-
-  return [
-    augmented[0]?.[3] ?? 0,
-    augmented[1]?.[3] ?? 0,
-    augmented[2]?.[3] ?? 0,
-  ];
+  return [augmented[0]![3]!, augmented[1]![3]!, augmented[2]![3]!];
 }
 
-function fitPlaneChannel(samples: ColorSample[], channel: 'r' | 'g' | 'b'): [number, number, number] {
-  const matrix = [
+function fitPlaneChannel(samples: ColorSample[], channel: 'r' | 'g' | 'b'): Triple {
+  const matrix: Triple[] = [
     [0, 0, 0],
     [0, 0, 0],
     [0, 0, 0],
   ];
-  const vector = [0, 0, 0];
+  const vector: Triple = [0, 0, 0];
 
   for (const sample of samples) {
     const features = [1, sample.x, sample.y];
-    const value = sample[channel];
-    for (let row = 0; row < 3; row += 1) {
-      vector[row] = (vector[row] ?? 0) + (features[row] ?? 0) * value;
-      for (let column = 0; column < 3; column += 1) {
-        const targetRow = matrix[row];
-        if (!targetRow) continue;
-        targetRow[column] =
-          (targetRow[column] ?? 0) + (features[row] ?? 0) * (features[column] ?? 0);
+    for (const [row, a] of features.entries()) {
+      vector[row] = vector[row]! + a * sample[channel];
+      const target = matrix[row]!;
+      for (const [column, b] of features.entries()) {
+        target[column] = target[column]! + a * b;
       }
     }
   }
@@ -696,9 +670,9 @@ function fitGradientPlane(samples: ColorSample[], clusters: Cluster[]): Plane {
   return plane;
 }
 
-function buildBackgroundModel(image: PixelImage): BackgroundModel {
-  const samples = collectSamples(image);
-  const clusters = makeClusters(samples);
+function buildBackgroundModel(image: PixelImage, visibleOnly = false): BackgroundModel {
+  const samples = collectSamples(image, visibleOnly);
+  const clusters = samples.length ? makeClusters(samples) : [];
   const plane = fitGradientPlane(samples, clusters);
   const clusterSamples = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
   const clusterNoise =
@@ -723,9 +697,9 @@ function applyBackgroundMarkerFloods(
 ): Uint8Array {
   const { width, height } = image;
   const total = width * height;
-  const colorLimit = 20 + clamp(tolerance, 0, 100) * 0.38;
+  const colorLimit = 20 + tolerance * 0.38;
   const stepLimit = colorLimit * 0.82;
-  const edgeGate = 13 + (100 - clamp(edgeProtection, 0, 100)) * 0.22;
+  const edgeGate = 13 + (100 - edgeProtection) * 0.22;
 
   for (const sample of samples) {
     if (sample.kind !== 'background') continue;
@@ -811,13 +785,13 @@ function applyStrokeRegionGuidance(
   const blocker = kind === 'background' ? 2 : 1;
   const colorLimit =
     kind === 'background'
-      ? 20 + clamp(tolerance, 0, 100) * 0.38
-      : 14 + clamp(tolerance, 0, 100) * 0.24;
+      ? 20 + tolerance * 0.38
+      : 14 + tolerance * 0.24;
   const stepLimit = colorLimit * (kind === 'background' ? 0.82 : 0.72);
   const edgeGate =
     kind === 'background'
-      ? 13 + (100 - clamp(edgeProtection, 0, 100)) * 0.22
-      : 5 + (100 - clamp(edgeProtection, 0, 100)) * 0.1;
+      ? 13 + (100 - edgeProtection) * 0.22
+      : 5 + (100 - edgeProtection) * 0.1;
   const maximumReach = Math.max(24, Math.round(Math.min(width, height) * 0.18));
   const {
     strokeMarks,
@@ -991,6 +965,8 @@ function applyStrokeRegionGuidance(
 
 function modelDistance(
   model: BackgroundModel,
+  evidence: Float32Array | undefined,
+  index: number,
   r: number,
   g: number,
   b: number,
@@ -998,8 +974,10 @@ function modelDistance(
   ny: number,
 ): number {
   let nearest = Number.POSITIVE_INFINITY;
+  let reference = 255;
   for (const cluster of model.clusters) {
     const distance = colorDistance(r, g, b, cluster.r, cluster.g, cluster.b);
+    reference = Math.min(reference, distance);
     const adjusted =
       Math.max(0, distance - Math.min(20, cluster.spread * 0.4)) +
       (1 - cluster.reliability) * 4;
@@ -1009,10 +987,12 @@ function modelDistance(
   if (model.plane.enabled) {
     const predicted = planeColor(model.plane, nx, ny);
     const distance = colorDistance(r, g, b, predicted[0], predicted[1], predicted[2]);
+    reference = distance;
     nearest = Math.min(nearest, Math.max(0, distance - model.plane.rmse * 0.35));
   }
 
-  return nearest;
+  if (evidence) evidence[index] = model.clusters.length ? reference : 0;
+  return model.clusters.length ? nearest : 255;
 }
 
 function nearestBackgroundColor(
@@ -1034,26 +1014,6 @@ function nearestBackgroundColor(
     }
   }
   return selected ? [selected.r, selected.g, selected.b] : [255, 255, 255];
-}
-
-function backgroundReferenceDistance(
-  model: BackgroundModel,
-  r: number,
-  g: number,
-  b: number,
-  nx: number,
-  ny: number,
-): number {
-  if (model.plane.enabled) {
-    const predicted = planeColor(model.plane, nx, ny);
-    return colorDistance(r, g, b, predicted[0], predicted[1], predicted[2]);
-  }
-
-  let nearest = Number.POSITIVE_INFINITY;
-  for (const cluster of model.clusters) {
-    nearest = Math.min(nearest, colorDistance(r, g, b, cluster.r, cluster.g, cluster.b));
-  }
-  return nearest;
 }
 
 function gradientAt(image: PixelImage, x: number, y: number): number {
@@ -1122,85 +1082,62 @@ function majorityCleanup(
   return current;
 }
 
-function blurAlpha(source: Uint8ClampedArray, width: number, height: number, radius: number): Uint8ClampedArray {
-  if (radius <= 0) return source;
-  const horizontal = new Uint8ClampedArray(source.length);
-  const output = new Uint8ClampedArray(source.length);
-  const windowSize = radius * 2 + 1;
+// The odd box width precludes half-integer ties for byte masks, so typed
+// array assignment rounds the two byte passes just like Math.round.
+type PlaneBuffer = Uint8ClampedArray | Float32Array;
 
-  for (let y = 0; y < height; y += 1) {
-    let sum = 0;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      sum += source[y * width + clamp(offset, 0, width - 1)] ?? 0;
+function boxBlur<T extends PlaneBuffer>(
+  source: T, width: number, height: number, radius: number,
+): T {
+  if (!radius) return source;
+  const bytes = source instanceof Uint8ClampedArray;
+  const horizontal = bytes ? new Uint8ClampedArray(source.length) : new Float32Array(source.length);
+  // The raw mask is disposable after the first pass. Recovery still needs
+  // the original float evidence alongside the smoothed copy.
+  const output = bytes ? source : new Float32Array(source.length);
+  const span = radius * 2 + 1;
+  const pass = (
+    input: PlaneBuffer, target: PlaneBuffer, lines: number, length: number, step: number, stride: number,
+  ): void => {
+    for (let line = 0; line < lines; line++) {
+      const base = line * stride;
+      let sum = 0;
+      for (let i = -radius; i <= radius; i++) {
+        sum += input[base + clamp(i, 0, length - 1) * step]!;
+      }
+      for (let i = 0; i < length; i++) {
+        target[base + i * step] = sum / span;
+        sum += input[base + Math.min(i + radius + 1, length - 1) * step]! -
+          input[base + Math.max(0, i - radius) * step]!;
+      }
     }
-    for (let x = 0; x < width; x += 1) {
-      horizontal[y * width + x] = Math.round(sum / windowSize);
-      const outgoing = clamp(x - radius, 0, width - 1);
-      const incoming = clamp(x + radius + 1, 0, width - 1);
-      sum +=
-        (source[y * width + incoming] ?? 0) -
-        (source[y * width + outgoing] ?? 0);
-    }
-  }
-
-  for (let x = 0; x < width; x += 1) {
-    let sum = 0;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      sum += horizontal[clamp(offset, 0, height - 1) * width + x] ?? 0;
-    }
-    for (let y = 0; y < height; y += 1) {
-      output[y * width + x] = Math.round(sum / windowSize);
-      const outgoing = clamp(y - radius, 0, height - 1);
-      const incoming = clamp(y + radius + 1, 0, height - 1);
-      sum +=
-        (horizontal[incoming * width + x] ?? 0) -
-        (horizontal[outgoing * width + x] ?? 0);
-    }
-  }
-  return output;
+  };
+  pass(source, horizontal, height, width, 1, width);
+  pass(horizontal, output, width, height, width, 1);
+  return output as T;
 }
 
-function blurFloat(
-  source: Float32Array,
-  width: number,
-  height: number,
-  radius: number,
-): Float32Array {
-  if (radius <= 0) return source;
-  const horizontal = new Float32Array(source.length);
-  const output = new Float32Array(source.length);
-  const windowSize = radius * 2 + 1;
-
-  for (let y = 0; y < height; y += 1) {
-    let sum = 0;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      sum += source[y * width + clamp(offset, 0, width - 1)] ?? 0;
-    }
-    for (let x = 0; x < width; x += 1) {
-      horizontal[y * width + x] = sum / windowSize;
-      const outgoing = clamp(x - radius, 0, width - 1);
-      const incoming = clamp(x + radius + 1, 0, width - 1);
-      sum +=
-        (source[y * width + incoming] ?? 0) -
-        (source[y * width + outgoing] ?? 0);
+// For a locally uniform subject, contrast against the backdrop scales with
+// coverage. Keep the estimate independent of guidance so that blending is
+// monotone in the feathered mask, even when a stroke changes its boundary.
+function refineCoverage(
+  evidence: Float32Array, width: number, height: number, x: number, y: number,
+  coverage: number, feather: number, noise: number,
+): number {
+  let peak = 0;
+  let floor = 255;
+  for (let row = Math.max(0, y - 4); row <= Math.min(height - 1, y + 4); row++) {
+    for (let col = Math.max(0, x - 4); col <= Math.min(width - 1, x + 4); col++) {
+      const distance = evidence[row * width + col]!;
+      peak = Math.max(peak, distance);
+      floor = Math.min(floor, distance);
     }
   }
-
-  for (let x = 0; x < width; x += 1) {
-    let sum = 0;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      sum += horizontal[clamp(offset, 0, height - 1) * width + x] ?? 0;
-    }
-    for (let y = 0; y < height; y += 1) {
-      output[y * width + x] = sum / windowSize;
-      const outgoing = clamp(y - radius, 0, height - 1);
-      const incoming = clamp(y + radius + 1, 0, height - 1);
-      sum +=
-        (horizontal[incoming * width + x] ?? 0) -
-        (horizontal[outgoing * width + x] ?? 0);
-    }
-  }
-  return output;
+  // A brush boundary inside a flat subject has no reference backdrop.
+  if (peak === floor) return coverage;
+  const estimate = (evidence[y * width + x]! - floor) / (peak - floor);
+  const weight = smoothstep((peak - 2 * floor - noise * 3 - 8) / 24) * Math.min(1, 2 / feather);
+  return coverage + (estimate - coverage) * weight;
 }
 
 function recoverPaleForeground(
@@ -1219,7 +1156,7 @@ function recoverPaleForeground(
 
   const original = background.slice();
   const radius = Math.max(1, Math.round(Math.min(width, height) / 85));
-  const smoothed = blurFloat(evidence, width, height, radius);
+  const smoothed = boxBlur(evidence, width, height, radius);
   const certainBackground = clamp(2.5 + modelNoise * 1.25, 2.5, 8);
   const supportMinimum = clamp(6 + modelNoise * 1.4, 6, 16);
   const candidate = new Uint8Array(total);
@@ -1269,39 +1206,38 @@ function recoverPaleForeground(
   // Restore extremely background-like pixels connected to any image edge.
   // The original flood-fill distrusts the lower center to protect portraits;
   // this stricter evidence pass can safely reopen genuine arches and gaps.
-  const exterior = new Uint8Array(total);
-  head = 0;
-  tail = 0;
-  const restore = (index: number): void => {
-    if (
-      exterior[index] ||
-      (evidence[index] ?? 255) >= certainBackground
-    ) {
-      return;
+  // The candidate and recovery buffers are now free. Both exterior
+  // passes use the same traversal, with a different set of allowed pixels.
+  const exterior = recovered;
+  const floodExterior = (allowed: Uint8Array): void => {
+    exterior.fill(0);
+    head = tail = 0;
+    const mark = (index: number): void => {
+      if (!allowed[index] || exterior[index]) return;
+      exterior[index] = 1;
+      queue[tail++] = index;
+    };
+    for (let x = 0; x < width; x++) {
+      mark(x);
+      mark((height - 1) * width + x);
     }
-    exterior[index] = 1;
-    background[index] = 1;
-    queue[tail] = index;
-    tail += 1;
+    for (let y = 1; y < height - 1; y++) {
+      mark(y * width);
+      mark((y + 1) * width - 1);
+    }
+    while (head < tail) {
+      const index = queue[head++]!;
+      const x = index % width;
+      if (x > 0) mark(index - 1);
+      if (x + 1 < width) mark(index + 1);
+      if (index >= width) mark(index - width);
+      if (index + width < total) mark(index + width);
+    }
   };
-
-  for (let x = 0; x < width; x += 1) {
-    restore(x);
-    if (height > 1) restore((height - 1) * width + x);
-  }
-  for (let y = 1; y < height - 1; y += 1) {
-    restore(y * width);
-    if (width > 1) restore(y * width + width - 1);
-  }
-  while (head < tail) {
-    const index = queue[head] ?? 0;
-    head += 1;
-    const x = index % width;
-    const y = Math.floor(index / width);
-    if (x > 0) restore(index - 1);
-    if (x + 1 < width) restore(index + 1);
-    if (y > 0) restore(index - width);
-    if (y + 1 < height) restore(index + width);
+  for (let i = 0; i < total; i++) candidate[i] = Number(evidence[i]! < certainBackground);
+  floodExterior(candidate);
+  for (let i = 0; i < total; i++) {
+    if (exterior[i]) background[i] = 1;
   }
 
   // Pale material can form a slim channel to the lower image boundary. Fill
@@ -1354,36 +1290,8 @@ function recoverPaleForeground(
   // to the recovered subject. This runs before the engine's intentional
   // large-background-island pass, so handles and user-selected holes retain
   // their existing behavior.
-  const connectedExterior = new Uint8Array(total);
-  head = 0;
-  tail = 0;
-  const markExterior = (index: number): void => {
-    if (!background[index] || connectedExterior[index]) return;
-    connectedExterior[index] = 1;
-    queue[tail] = index;
-    tail += 1;
-  };
-  for (let x = 0; x < width; x += 1) {
-    markExterior(x);
-    if (height > 1) markExterior((height - 1) * width + x);
-  }
-  for (let y = 1; y < height - 1; y += 1) {
-    markExterior(y * width);
-    if (width > 1) markExterior(y * width + width - 1);
-  }
-  while (head < tail) {
-    const index = queue[head] ?? 0;
-    head += 1;
-    const x = index % width;
-    const y = Math.floor(index / width);
-    if (x > 0) markExterior(index - 1);
-    if (x + 1 < width) markExterior(index + 1);
-    if (y > 0) markExterior(index - width);
-    if (y + 1 < height) markExterior(index + width);
-  }
-  for (let index = 0; index < total; index += 1) {
-    if (background[index] && !connectedExterior[index]) background[index] = 0;
-  }
+  floodExterior(background);
+  background.set(exterior);
 
   let recoveredPixels = 0;
   for (let index = 0; index < total; index += 1) {
@@ -1418,7 +1326,7 @@ function markConnectedBackground(
   let tail = 0;
   const acceptance = threshold * 1.26;
   const localLimit = threshold * 0.62;
-  const edgeGate = 7 + (100 - clamp(edgeProtection, 0, 100)) * 0.14;
+  const edgeGate = 7 + (100 - edgeProtection) * 0.14;
 
   const enqueueSeed = (x: number, y: number, force = false, limitFactor = 1.08): void => {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
@@ -1599,12 +1507,13 @@ export function removeBackground(
   const options = resolveOptions(partialOptions);
   const { samples, strokes } = resolveGuidance(guidanceInput, width, height);
 
-  const model = buildBackgroundModel(image);
-  const threshold = 12 + clamp(options.tolerance, 0, 100) * 0.72;
+  const model = buildBackgroundModel(image, options.refineEdges);
+  const threshold = 12 + options.tolerance * 0.72;
   const scores = new Float32Array(pixelCount);
   const edges = new Float32Array(pixelCount);
   const colorCosts = new Float32Array(pixelCount);
-  const backgroundEvidence = new Float32Array(pixelCount);
+  const backgroundEvidence = options.recoverPaleSubject || options.refineEdges
+    ? new Float32Array(pixelCount) : undefined;
   const markerRadius = Math.max(12, Math.min(width, height) * 0.09);
 
   for (let y = 0; y < height; y += 1) {
@@ -1622,19 +1531,11 @@ export function removeBackground(
       const r = image.data[offset] ?? 0;
       const g = image.data[offset + 1] ?? 0;
       const b = image.data[offset + 2] ?? 0;
-      let score = modelDistance(model, r, g, b, nx, ny);
+      let score = modelDistance(model, backgroundEvidence, index, r, g, b, nx, ny);
       colorCosts[index] = score;
-      backgroundEvidence[index] = backgroundReferenceDistance(
-        model,
-        r,
-        g,
-        b,
-        nx,
-        ny,
-      );
       const edgeStrength = gradientAt(image, x, y);
       edges[index] = edgeStrength;
-      score += edgeStrength * (clamp(options.edgeProtection, 0, 100) / 100) * 0.78;
+      score += edgeStrength * (options.edgeProtection / 100) * 0.78;
 
       if (options.protectCenter) {
         const dx = (nx - 0.5) / 0.5;
@@ -1655,17 +1556,14 @@ export function removeBackground(
     }
   }
 
-  let background = markConnectedBackground(
-    image,
-    scores,
-    edges,
-    threshold,
-    samples,
-    options.edgeProtection,
-  );
+  // With no visible perimeter there is no color to remove. Preserve the
+  // source alpha, but still allow the caller to paint manual corrections.
+  let background = model.clusters.length
+    ? markConnectedBackground(image, scores, edges, threshold, samples, options.edgeProtection)
+    : new Uint8Array(pixelCount);
   let subjectRecoveryApplied = false;
   let recoveredPixels = 0;
-  if (options.recoverPaleSubject) {
+  if (options.recoverPaleSubject && backgroundEvidence && model.clusters.length) {
     const recovery = recoverPaleForeground(
       background,
       backgroundEvidence,
@@ -1678,14 +1576,9 @@ export function removeBackground(
     subjectRecoveryApplied = recovery.applied;
     recoveredPixels = recovery.recoveredPixels;
   }
-  background = recoverLargeBackgroundIslands(
-    background,
-    scores,
-    colorCosts,
-    width,
-    height,
-    threshold,
-  );
+  if (model.clusters.length) {
+    recoverLargeBackgroundIslands(background, scores, colorCosts, width, height, threshold);
+  }
   background = applyBackgroundMarkerFloods(
     image,
     background,
@@ -1697,7 +1590,7 @@ export function removeBackground(
     options.edgeProtection,
   );
 
-  if (options.interiorBackground) {
+  if (options.interiorBackground && model.clusters.length) {
     for (let index = 0; index < background.length; index += 1) {
       if ((scores[index] ?? 255) < threshold * 0.48) background[index] = 1;
     }
@@ -1709,7 +1602,7 @@ export function removeBackground(
     width,
     height,
     threshold,
-    Math.round(clamp(options.cleanup, 0, 3)),
+    options.cleanup,
   );
 
   if (strokes.length > 0) {
@@ -1781,15 +1674,13 @@ export function removeBackground(
       rawAlpha[index] = 255;
       continue;
     }
+    // Edge strength stops the flood. It is not evidence of foreground coverage
+    // on the background side of a high-contrast boundary.
+    if (options.refineEdges) continue;
     const transition = ((scores[index] ?? 0) - threshold * 0.68) / (threshold * 0.64);
     rawAlpha[index] = Math.round(smoothstep(transition) * 255);
   }
-  const alpha = blurAlpha(
-    rawAlpha,
-    width,
-    height,
-    Math.round(clamp(options.feather, 0, 12)),
-  );
+  const alpha = boxBlur(rawAlpha, width, height, options.feather);
 
   const output = new Uint8ClampedArray(pixelCount * 4);
   const mask = new Uint8ClampedArray(pixelCount * 4);
@@ -1802,33 +1693,29 @@ export function removeBackground(
       const index = y * width + x;
       const offset = index * 4;
       const sourceAlpha = (image.data[offset + 3] ?? 255) / 255;
-      const finalAlpha = Math.round((alpha[index] ?? 255) * sourceAlpha);
+      let coverage = (alpha[index] ?? 255) / 255;
+      if (options.refineEdges && backgroundEvidence && coverage > 0 && coverage < 1) {
+        coverage = refineCoverage(backgroundEvidence, width, height, x, y, coverage, options.feather, model.noise);
+      }
+      const finalAlpha = Math.round(coverage * 255 * sourceAlpha);
       alpha[index] = finalAlpha;
       if (finalAlpha < 128) removed += 1;
 
       const r = image.data[offset] ?? 0;
       const g = image.data[offset + 1] ?? 0;
       const b = image.data[offset + 2] ?? 0;
-      let outputR = r;
-      let outputG = g;
-      let outputB = b;
-      const normalizedAlpha = finalAlpha / 255;
-
-      if (normalizedAlpha > 0.06 && normalizedAlpha < 0.98) {
-        const bg = nearestBackgroundColor(model, r, g, b, nx, ny);
-        const safeAlpha = Math.max(0.22, normalizedAlpha);
-        const correctedR = clamp((r - (1 - safeAlpha) * bg[0]) / safeAlpha, 0, 255);
-        const correctedG = clamp((g - (1 - safeAlpha) * bg[1]) / safeAlpha, 0, 255);
-        const correctedB = clamp((b - (1 - safeAlpha) * bg[2]) / safeAlpha, 0, 255);
-        const mix = (1 - normalizedAlpha) * 0.72;
-        outputR = r + (correctedR - r) * mix;
-        outputG = g + (correctedG - g) * mix;
-        outputB = b + (correctedB - b) * mix;
+      // Source RGB is straight, even where the input was already translucent.
+      const bg = model.clusters.length && sourceAlpha === 1 && coverage > 0.06 && coverage < 0.98
+        ? nearestBackgroundColor(model, r, g, b, nx, ny) : undefined;
+      const safeAlpha = Math.max(0.22, coverage);
+      for (let c = 0; c < 3 && finalAlpha; c++) {
+        let value = image.data[offset + c]!;
+        if (bg) {
+          const corrected = clamp((value - (1 - safeAlpha) * bg[c]!) / safeAlpha, 0, 255);
+          value += (corrected - value) * ((1 - coverage) * 0.72);
+        }
+        output[offset + c] = Math.round(value);
       }
-
-      output[offset] = finalAlpha === 0 ? 0 : Math.round(outputR);
-      output[offset + 1] = finalAlpha === 0 ? 0 : Math.round(outputG);
-      output[offset + 2] = finalAlpha === 0 ? 0 : Math.round(outputB);
       output[offset + 3] = finalAlpha;
 
       mask[offset] = finalAlpha;
@@ -1843,7 +1730,7 @@ export function removeBackground(
     mask: { width, height, data: mask },
     alpha,
     diagnostics: {
-      algorithmVersion: ALGORITHM_VERSION,
+      algorithmVersion: options.refineEdges ? 2 : ALGORITHM_VERSION,
       mode: model.plane.enabled
         ? 'gradient'
         : model.clusters.length > 1

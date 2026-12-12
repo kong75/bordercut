@@ -29,6 +29,11 @@ void main() {
 
   test('validates RGBA length and option ranges', () {
     expect(
+      () => removeBackground(PixelImage(
+          width: 1 << 32, height: 1 << 32, data: Uint8ClampedList(4))),
+      throwsArgumentError,
+    );
+    expect(
       () => removeBackground(
           PixelImage(width: 2, height: 2, data: Uint8ClampedList(15))),
       throwsArgumentError,
@@ -93,5 +98,24 @@ void main() {
       () => BorderCutOptions.fromJson(<String, Object?>{'unknown': true}),
       throwsArgumentError,
     );
+  });
+
+  test('rejects null options instead of silently substituting defaults', () {
+    for (final name in ['tolerance', 'feather', 'refineEdges']) {
+      expect(
+          () => BorderCutOptions.fromJson({name: null}), throwsArgumentError);
+    }
+  });
+
+  test('keeps the straight RGB of a translucent foreground pixel', () {
+    final image = _solidImage(32, 32);
+    final offset = (16 * 32 + 16) * 4;
+    final pixel = [120, 85, 60, 128];
+    image.data.setAll(offset, pixel);
+    for (final refine in [false, true]) {
+      final result = removeBackground(image,
+          options: BorderCutOptions(feather: 0, refineEdges: refine));
+      expect(result.image.data.sublist(offset, offset + 4), pixel);
+    }
   });
 }

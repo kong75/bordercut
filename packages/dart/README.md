@@ -1,9 +1,14 @@
 # BorderCut for Dart
 
-Native, dependency-free background removal for decoded RGBA pixels. This is a
-faithful Dart implementation of BorderCut algorithm v1, including smart local
+Dependency-free background removal for decoded RGBA pixels. This is a
+native implementation of BorderCut algorithms v1 and v2, including smart local
 Remove and Keep strokes. It performs no network requests and ships no model
 weights.
+
+The default is v1. Pass `options: const BorderCutOptions(refineEdges: true)`
+to try v2 on edges with a visible fringe. Keep the default feather of 2 for
+antialiased edges. Inspect pale details and low-contrast boundaries in both
+modes. Read `result.diagnostics.algorithmVersion` for the selected mode.
 
 ```dart
 import 'dart:typed_data';

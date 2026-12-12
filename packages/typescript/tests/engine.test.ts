@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { removeBackground } from '../src/index';
+import { DEFAULT_OPTIONS, removeBackground } from '../src/index';
 import type { BrushStroke, PixelImage, RemovalOptions } from '../src/index';
 
 const makeImage = (
@@ -25,6 +25,50 @@ const alphaAt = (alpha: Uint8ClampedArray, width: number, x: number, y: number):
   alpha[y * width + x] ?? 0;
 
 describe('removeBackground', () => {
+  it('keeps the v1 default and removes the outer white rim with refinement', () => {
+    const image = makeImage(96, 96, (x, y) =>
+      x >= 26 && x < 70 && y >= 18 && y < 78 ? [10, 12, 18] : [255, 255, 255],
+    );
+    expect(Object.isFrozen(DEFAULT_OPTIONS)).toBe(true);
+    expect(removeBackground(image).diagnostics.algorithmVersion).toBe(1);
+    for (const feather of [0, 2]) {
+      const result = removeBackground(image, { refineEdges: true, feather });
+      expect(result.diagnostics.algorithmVersion).toBe(2);
+      expect(Array.from(result.alpha.slice(48 * 96 + 23, 48 * 96 + 29)))
+        .toEqual([0, 0, 0, 255, 255, 255]);
+    }
+  });
+
+  it.each([false, true])('preserves straight RGBA with refineEdges=%s', (refineEdges) => {
+    const image = makeImage(64, 64, (x, y) =>
+      x >= 16 && x < 48 && y >= 16 && y < 48 ? [120, 85, 60, 128] : [255, 255, 255],
+    );
+    for (const feather of [0, 2, 12]) {
+      const result = removeBackground(image, { refineEdges, feather });
+      const center = 4 * (32 * 64 + 32);
+      expect(Array.from(result.image.data.slice(center, center + 4))).toEqual([120, 85, 60, 128]);
+      expect(result.alpha.every((a, i) => a <= image.data[4 * i + 3]! &&
+        a === result.image.data[4 * i + 3] && a === result.mask.data[4 * i] &&
+        a === result.mask.data[4 * i + 1] && a === result.mask.data[4 * i + 2] &&
+        result.mask.data[4 * i + 3] === 255)).toBe(true);
+    }
+  });
+
+  it('ignores hidden border colors and still accepts manual removal in v2', () => {
+    for (const value of [0, 255]) {
+      const image = makeImage(32, 32, (x, y) => x > 1 && x < 30 && y > 1 && y < 30
+        ? [0, 0, 0, 200] : [value, value, value, 0]);
+      const options = { refineEdges: true, interiorBackground: true };
+      const kept = removeBackground(image, options);
+      expect(kept.diagnostics.colors).toEqual([]);
+      expect(kept.alpha.every((a, i) => a === image.data[i * 4 + 3])).toBe(true);
+      const cut = removeBackground(image, options, {
+        strokes: [{ kind: 'background', radius: 3, points: [{ x: 16, y: 16 }] }],
+      });
+      expect(alphaAt(cut.alpha, 32, 16, 16)).toBe(0);
+    }
+  });
+
   it('separates a strongly colored subject from a flat background', () => {
     const image = makeImage(64, 64, (x, y) =>
       x >= 19 && x <= 44 && y >= 14 && y <= 50
@@ -266,6 +310,11 @@ describe('removeBackground', () => {
     );
     expect(() => removeBackground(image, { feather: 13 })).toThrow('from 0 through 12');
     expect(() => removeBackground(image, { cleanup: 1.5 })).toThrow('must be an integer');
+    expect(() => removeBackground(image, { refineEdges: 'true' } as unknown as RemovalOptions))
+      .toThrow('must be a boolean');
+    for (const field of ['samples', 'strokes']) {
+      expect(() => removeBackground(image, {}, { [field]: null })).toThrow('must be an array');
+    }
     expect(() =>
       removeBackground(image, { unsupported: true } as Partial<RemovalOptions>),
     ).toThrow('Unknown removal option');
@@ -349,7 +398,7 @@ describe('removeBackground', () => {
     expect(alphaAt(result.alpha, 160, 130, 30)).toBe(255);
   });
 
-  it('never raises alpha when another remove stroke is appended', () => {
+  it.each([false, true])('never raises alpha on removal with refineEdges=%s', (refineEdges) => {
     const regions: Array<{
       x: number;
       y: number;
@@ -395,6 +444,7 @@ describe('removeBackground', () => {
       points: [{ x: 60, y: 39 }],
     };
     const options: RemovalOptions = {
+      refineEdges,
       tolerance: 46,
       edgeProtection: 58,
       feather: 2,
@@ -418,7 +468,7 @@ describe('removeBackground', () => {
     expect(increases).toEqual([]);
   });
 
-  it('never lowers alpha when a keep stroke is appended', () => {
+  it.each([false, true])('never lowers alpha on keep with refineEdges=%s', (refineEdges) => {
     const image = makeImage(72, 64, () => [246, 243, 236]);
     const remove: BrushStroke = {
       kind: 'background',
@@ -431,6 +481,7 @@ describe('removeBackground', () => {
       points: [{ x: 18, y: 28 }],
     };
     const options: Partial<RemovalOptions> = {
+      refineEdges,
       feather: 2,
       cleanup: 1,
       protectCenter: false,

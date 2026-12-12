@@ -6,15 +6,15 @@
 
 Run BorderCut inside a browser, Web Worker, or Node.js application. The core accepts decoded RGBA pixels and processes them on the same device. No uploads, API keys, model downloads, or GPU are required; processing works offline once the code is available. It is designed for images with a visually separable background.
 
-Status: pre-1.0 alpha, algorithm contract v1. The package is ESM-only and supports Node.js 20.19 or newer and modern browsers with ES2022 support.
+This pre-1.0 package uses algorithm v1 by default. It is ESM-only and supports Node.js 20.19 or newer and modern browsers with ES2022 support.
 
 ## Size
 
 <!-- size:start -->
 | Standalone module | Minified | Minified + gzip | Minified + Brotli |
 | --- | ---: | ---: | ---: |
-| `core.min.js` | 20.6 kB | 7.9 kB | 6.9 kB |
-| `browser.min.js` | 22.7 kB | 8.7 kB | 7.7 kB |
+| `core.min.js` | 19.8 kB | 8.0 kB | 7.0 kB |
+| `browser.min.js` | 21.9 kB | 8.8 kB | 7.8 kB |
 <!-- size:end -->
 
 The browser module includes the core plus native Blob decoding and PNG encoding.
@@ -140,8 +140,11 @@ Each stroke rasterizes a round seed band with `radius` measured in image pixels 
 | `protectCenter` | boolean | — | true | Adds a weak centered-subject prior. |
 | `recoverPaleSubject` | boolean | — | true | Recovers pale foreground against regular backgrounds. |
 | `interiorBackground` | boolean | — | false | Opens confident enclosed background regions. |
+| `refineEdges` | boolean | — | false | Uses v2 to reduce edge fringes on separable backgrounds. |
 
-Partial option objects are accepted; omitted values use the defaults exported as `DEFAULT_OPTIONS`.
+Omitted options use the frozen `DEFAULT_OPTIONS`. To reduce halos around product shots or fine lines, try `removeBackground(image, { refineEdges: true })` with the default feather of 2. With zero feather, v2 produces a hard mask before applying source opacity. Check low-contrast and pale detail in both modes. Without visible perimeter samples, v2 preserves the input opacity unless you supply corrections.
+
+`ALGORITHM_VERSION` identifies the default algorithm (1). Read `result.diagnostics.algorithmVersion` for the selected mode (1 or 2). The returned image already includes the source opacity. Write it directly to a canvas or encoder to avoid applying transparency twice.
 
 ## Exports
 

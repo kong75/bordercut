@@ -1,0 +1,198 @@
+{
+  "algorithmVersion": 2,
+  "cases": [
+    {
+      "id": "dark-on-white",
+      "referenceAlphaSha256": "01c855d131d61de6b7f01a3a82a8c52e4ef5f8266c99d50fba5de3db34583c64",
+      "width": 48,
+      "height": 48,
+      "background": [255, 255, 255, 255],
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 12,
+          "xMax": 35,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [15, 15, 15, 255]
+        }
+      ],
+      "options": {
+        "refineEdges": true
+      },
+      "assertions": [
+        { "x": 11, "y": 24, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 12, "y": 24, "alphaMin": 255, "alphaMax": 255 },
+        { "x": 36, "y": 23, "alphaMin": 0, "alphaMax": 0 }
+      ]
+    },
+    {
+      "id": "fractional-coverage",
+      "referenceAlphaSha256": "3ea1a025dab2d6d39780602f62e88daa6cd304ba7667f7f9c6f63ec9a202bebf",
+      "width": 48,
+      "height": 48,
+      "background": [255, 255, 255, 255],
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 12,
+          "xMax": 35,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [15, 15, 15, 255]
+        },
+        {
+          "shape": "rect",
+          "xMin": 11,
+          "xMax": 11,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [135, 135, 135, 255]
+        },
+        {
+          "shape": "rect",
+          "xMin": 36,
+          "xMax": 36,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [135, 135, 135, 255]
+        }
+      ],
+      "options": {
+        "refineEdges": true
+      },
+      "assertions": [
+        { "x": 10, "y": 24, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 11, "y": 24, "alphaMin": 128, "alphaMax": 128 },
+        { "x": 12, "y": 24, "alphaMin": 255, "alphaMax": 255 },
+        { "x": 36, "y": 23, "alphaMin": 128, "alphaMax": 128 }
+      ]
+    },
+    {
+      "id": "single-pixel-line",
+      "referenceAlphaSha256": "ace6b8ffff88ef18f103215a9c07fae5ca0496cd9a114a7bcedc25d5d92c6212",
+      "width": 48,
+      "height": 48,
+      "background": [255, 255, 255, 255],
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 24,
+          "xMax": 24,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [15, 15, 15, 255]
+        }
+      ],
+      "options": {
+        "refineEdges": true
+      },
+      "assertions": [
+        { "x": 23, "y": 24, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 24, "y": 24, "alphaMin": 255, "alphaMax": 255 },
+        { "x": 25, "y": 24, "alphaMin": 0, "alphaMax": 0 }
+      ]
+    },
+    {
+      "id": "transparent-perimeter",
+      "referenceAlphaSha256": "f63adc96403a9848d7ae5bafef25878fda2490357214414bcf0d8cd74483ae62",
+      "width": 48,
+      "height": 48,
+      "background": [120, 85, 60, 0],
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 12,
+          "xMax": 35,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [120, 85, 60, 128]
+        }
+      ],
+      "options": {
+        "refineEdges": true
+      },
+      "assertions": [
+        { "x": 11, "y": 24, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 12, "y": 24, "alphaMin": 128, "alphaMax": 128 },
+        { "x": 24, "y": 22, "alphaMin": 128, "alphaMax": 128 }
+      ]
+    },
+    {
+      "id": "gradient-boundary",
+      "referenceAlphaSha256": "a11c3f2e8b57298b3519e0188908f6efa4e1a9e6ff827b96725d046099f960bb",
+      "width": 48,
+      "height": 48,
+      "background": {
+        "type": "linear-gradient",
+        "axis": "x",
+        "from": [190, 218, 226, 255],
+        "to": [242, 231, 204, 255]
+      },
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 12,
+          "xMax": 35,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [15, 15, 15, 255]
+        }
+      ],
+      "options": {
+        "refineEdges": true,
+        "feather": 3
+      },
+      "assertions": [
+        { "x": 3, "y": 24, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 24, "y": 24, "alphaMin": 255, "alphaMax": 255 }
+      ]
+    },
+    {
+      "id": "remove-keep-sequence",
+      "referenceAlphaSha256": "01c855d131d61de6b7f01a3a82a8c52e4ef5f8266c99d50fba5de3db34583c64",
+      "width": 48,
+      "height": 48,
+      "background": [255, 255, 255, 255],
+      "regions": [
+        {
+          "shape": "rect",
+          "xMin": 12,
+          "xMax": 35,
+          "yMin": 10,
+          "yMax": 37,
+          "color": [15, 15, 15, 255]
+        }
+      ],
+      "strokes": [
+        {
+          "kind": "background",
+          "radius": 2,
+          "points": [
+            {
+              "x": 24,
+              "y": 24
+            }
+          ]
+        },
+        {
+          "kind": "foreground",
+          "radius": 2,
+          "points": [
+            {
+              "x": 24,
+              "y": 24
+            }
+          ]
+        }
+      ],
+      "options": {
+        "refineEdges": true
+      },
+      "assertions": [
+        { "x": 0, "y": 0, "alphaMin": 0, "alphaMax": 0 },
+        { "x": 24, "y": 24, "alphaMin": 255, "alphaMax": 255 }
+      ]
+    }
+  ]
+}

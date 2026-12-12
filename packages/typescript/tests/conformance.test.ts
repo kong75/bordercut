@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
-import fixtures from '../../../fixtures/v1/cases.json';
+import v1 from '../../../fixtures/v1/cases.json';
+import v2 from '../../../fixtures/v2/cases.json';
 import fixtureSchema from '../../../spec/fixture.schema.json';
 import optionsSchema from '../../../spec/options.schema.json';
 import { describe, expect, it } from 'vitest';
@@ -116,7 +117,7 @@ const makeFixtureImage = (fixture: FixtureCase): PixelImage => {
   return { width: fixture.width, height: fixture.height, data };
 };
 
-describe('algorithm v1 shared fixtures', () => {
+describe.each([v1, v2])('algorithm v$algorithmVersion shared fixtures', (fixtures) => {
   it('matches the published fixture and option schemas', () => {
     const ajv = new Ajv2020({ allErrors: true, strict: true });
     ajv.addSchema(optionsSchema);
@@ -125,8 +126,6 @@ describe('algorithm v1 shared fixtures', () => {
 
     expect(valid, JSON.stringify(validate.errors, null, 2)).toBe(true);
   });
-
-  expect(fixtures.algorithmVersion).toBe(ALGORITHM_VERSION);
 
   for (const rawFixture of fixtures.cases) {
     const fixture = rawFixture as FixtureCase;
@@ -137,7 +136,8 @@ describe('algorithm v1 shared fixtures', () => {
         { samples: fixture.samples, strokes: fixture.strokes },
       );
 
-      expect(result.diagnostics.algorithmVersion).toBe(ALGORITHM_VERSION);
+      expect(result.diagnostics.algorithmVersion).toBe(fixtures.algorithmVersion);
+      if (!fixture.options.refineEdges) expect(fixtures.algorithmVersion).toBe(ALGORITHM_VERSION);
       if (fixture.referenceAlphaSha256 !== undefined) {
         const alphaSha256 = createHash('sha256').update(result.alpha).digest('hex');
         expect(alphaSha256).toBe(fixture.referenceAlphaSha256);

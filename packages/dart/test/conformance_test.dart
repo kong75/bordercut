@@ -109,14 +109,20 @@ String _mode(BackgroundMode mode) => switch (mode) {
     };
 
 void main() {
-  final fixtureFile = File('../../fixtures/v1/cases.json').existsSync()
-      ? File('../../fixtures/v1/cases.json')
-      : File('fixtures/v1/cases.json');
+  for (final version in [algorithmVersion, 2]) {
+    group('algorithm v$version', () => _sharedCases(version));
+  }
+}
+
+void _sharedCases(int version) {
+  final path = 'fixtures/v$version/cases.json';
+  final fixtureFile =
+      File('../../$path').existsSync() ? File('../../$path') : File(path);
   final root = jsonDecode(fixtureFile.readAsStringSync())! as JsonMap;
   final fixtures = (root['cases']! as List<Object?>).cast<JsonMap>();
 
   test('shared fixtures target this algorithm version', () {
-    expect(root['algorithmVersion'], algorithmVersion);
+    expect(root['algorithmVersion'], version);
   });
 
   for (final fixture in fixtures) {
@@ -127,7 +133,7 @@ void main() {
         options: BorderCutOptions.fromJson(fixture['options']! as JsonMap),
         guidance: _guidance(fixture),
       );
-      expect(result.diagnostics.algorithmVersion, algorithmVersion);
+      expect(result.diagnostics.algorithmVersion, version);
       final referenceHash = fixture['referenceAlphaSha256'];
       if (referenceHash != null) {
         expect(sha256.convert(result.alpha).toString(), referenceHash,

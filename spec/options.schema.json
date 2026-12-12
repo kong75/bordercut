@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:bordercut:options:v1",
-  "title": "BorderCut algorithm v1 options",
+  "title": "BorderCut removal options",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -11,6 +11,7 @@
     "cleanup": { "type": "integer", "minimum": 0, "maximum": 3, "default": 1 },
     "protectCenter": { "type": "boolean", "default": true },
     "recoverPaleSubject": { "type": "boolean", "default": true },
-    "interiorBackground": { "type": "boolean", "default": false }
+    "interiorBackground": { "type": "boolean", "default": false },
+    "refineEdges": { "type": "boolean", "default": false }
   }
 }

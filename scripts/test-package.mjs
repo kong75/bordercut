@@ -101,6 +101,10 @@ assert.deepEqual(standaloneRemoveBackground({ width, height, data }).alpha, resu
 assert.equal(result.alpha.length, width * height);
 assert.equal(result.image.data.length, width * height * 4);
 assert.equal(result.diagnostics.algorithmVersion, ALGORITHM_VERSION);
+assert.equal(DEFAULT_OPTIONS.refineEdges, false);
+const refined = removeBackground({ width, height, data }, { refineEdges: true });
+assert.equal(refined.diagnostics.algorithmVersion, 2);
+assert.deepEqual(standaloneRemoveBackground({ width, height, data }, { refineEdges: true }).alpha, refined.alpha);
 const guided = removeBackground(
   { width, height, data },
   { feather: 0 },
@@ -115,7 +119,7 @@ assert.equal(guided.alpha[width + 1], 255);
       `import { removeBackgroundFromBlob, type BrowserRemovalResult } from 'bordercut/browser';\n` +
       `const image: PixelImage = { width: 1, height: 1, data: new Uint8ClampedArray(4) };\n` +
       `const stroke: BrushStroke = { kind: 'background', radius: 1, points: [{ x: 0, y: 0 }] };\n` +
-      `removeBackground(image, {}, { strokes: [stroke] }).alpha satisfies Uint8ClampedArray;\n` +
+      `removeBackground(image, { refineEdges: true }, { strokes: [stroke] }).alpha satisfies Uint8ClampedArray;\n` +
       `removeBackgroundFromBlob(new Blob()).then((result: BrowserRemovalResult) => result.blob);\n`,
   );
 
