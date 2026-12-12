@@ -1,10 +1,10 @@
 {
   "name": "@bordercut/minimal-web-example",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "dependencies": {
-    "bordercut": "0.2.0"
+    "bordercut": "0.2.1"
   },
   "scripts": {
     "dev": "vite",

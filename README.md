@@ -2,6 +2,8 @@
 
 **Background removal in about 8 kB gzipped. Runs entirely on your device.**
 
+**[Try the live demo](https://kong75.github.io/bordercut-web/)** with the built-in sample or your own image. Adjust the cutout and download a transparent PNG. Your image stays in your browser.
+
 BorderCut removes separable backgrounds with a tiny, dependency-free algorithm. Embed it in a browser, Web Worker, Node.js application, or a Dart/Flutter client. Images stay on the device doing the processing. Once the code is loaded, it works offline: no server, API key, model download, or GPU is required.
 
 The TypeScript core is **7.9 kB minified + gzipped**. The optional browser file-to-PNG adapter, including the entire core, is **8.7 kB minified + gzipped**. Both have **zero runtime dependencies**. The native Dart core is also dependency-free; the Flutter adapter adds engine codecs and isolate processing.

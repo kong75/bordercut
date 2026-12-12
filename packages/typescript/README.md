@@ -2,6 +2,8 @@
 
 **Local background removal in about 8 kB minified + gzipped. Zero runtime dependencies.**
 
+**[Try the live demo](https://kong75.github.io/bordercut-web/)** with the built-in sample or your own image. Adjust the cutout and download a transparent PNG. Your image stays in your browser.
+
 Run BorderCut inside a browser, Web Worker, or Node.js application. The core accepts decoded RGBA pixels and processes them on the same device. No uploads, API keys, model downloads, or GPU are required; processing works offline once the code is available. It is designed for images with a visually separable background.
 
 Status: pre-1.0 alpha, algorithm contract v1. The package is ESM-only and supports Node.js 20.19 or newer and modern browsers with ES2022 support.

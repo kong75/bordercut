@@ -1,6 +1,6 @@
 {
   "name": "bordercut-workspace",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Tiny, dependency-free background removal that runs locally in browsers, Node.js, Dart, and Flutter.",
