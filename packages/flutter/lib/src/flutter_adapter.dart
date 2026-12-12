@@ -58,7 +58,7 @@ Future<PixelImage> decodeImageBytes(Uint8List encoded) async {
 Future<Uint8List> encodePng(PixelImage image) async {
   if (image.width <= 0 ||
       image.height <= 0 ||
-      image.data.length < image.width * image.height * 4) {
+      image.width > image.data.length ~/ 4 ~/ image.height) {
     throw ArgumentError('PNG encoding expects a valid RGBA PixelImage.');
   }
 

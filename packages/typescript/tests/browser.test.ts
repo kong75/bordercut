@@ -68,6 +68,7 @@ describe('browser adapter', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('decodes blobs into copied RGBA pixels', async () => {
@@ -86,6 +87,14 @@ describe('browser adapter', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('releases the image bitmap even when canvas readback fails', async () => {
+    vi.spyOn(FakeContext.prototype, 'getImageData').mockImplementationOnce(() => {
+      throw new Error('Readback failed');
+    });
+    await expect(decodeImageBlob(new Blob(['image']))).rejects.toThrow('Readback failed');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('encodes RGBA pixels as PNG', async () => {
     const data = new Uint8ClampedArray([255, 10, 20, 128]);
     const blob = await encodePngBlob({ width: 1, height: 1, data });
@@ -95,8 +104,9 @@ describe('browser adapter', () => {
   });
 
   it('provides a Blob-to-transparent-PNG convenience operation', async () => {
-    const result = await removeBackgroundFromBlob(new Blob(['image']), { feather: 0 });
+    const result = await removeBackgroundFromBlob(new Blob(['image']), { refineEdges: true });
 
+    expect(result.diagnostics.algorithmVersion).toBe(2);
     expect(result.image.width).toBe(2);
     expect(result.alpha).toEqual(new Uint8ClampedArray(4));
     expect(result.blob.type).toBe('image/png');

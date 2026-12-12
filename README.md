@@ -6,7 +6,7 @@
 
 BorderCut removes separable backgrounds with a tiny, dependency-free algorithm. Embed it in a browser, Web Worker, Node.js application, or a Dart/Flutter client. Images stay on the device doing the processing. Once the code is loaded, it works offline: no server, API key, model download, or GPU is required.
 
-The TypeScript core is **7.9 kB minified + gzipped**. The optional browser file-to-PNG adapter, including the entire core, is **8.7 kB minified + gzipped**. Both have **zero runtime dependencies**. The native Dart core is also dependency-free; the Flutter adapter adds engine codecs and isolate processing.
+The TypeScript core is **8.0 kB minified + gzipped**. The browser file-to-PNG adapter including the core is **8.8 kB minified + gzipped**. Both have **zero runtime dependencies**. The native Dart core is also dependency-free. The Flutter adapter adds engine codecs and isolate processing.
 
 Use it for product shots, graphics, and other images whose subjects are distinguishable from the background at the image boundary. Difficult scenes can need Remove/Keep guidance; this is a classical image-processing algorithm with [known limits](#known-limits).
 
@@ -45,8 +45,8 @@ The TypeScript package is distributed through npm. Dart and Flutter registry rel
 <!-- size:start -->
 | Standalone module | Minified | Minified + gzip | Minified + Brotli |
 | --- | ---: | ---: | ---: |
-| `core.min.js` | 20.6 kB | 7.9 kB | 6.9 kB |
-| `browser.min.js` | 22.7 kB | 8.7 kB | 7.7 kB |
+| `core.min.js` | 19.8 kB | 8.0 kB | 7.0 kB |
+| `browser.min.js` | 21.9 kB | 8.8 kB | 7.8 kB |
 <!-- size:end -->
 
 These are measured sizes of the complete standalone JavaScript modules, using esbuild minification, gzip level 9, and Brotli quality 11; 1 kB = 1,000 bytes. The browser row includes the core, so the two rows are alternatives. Source maps, documentation, and example UI are excluded. Compressed transfer sizes are not the npm archive size, installation size, runtime memory use, or a Dart/Flutter app-size claim. Actual transfer size depends on server compression.
@@ -73,22 +73,22 @@ Butterfly photograph by [Notafly](https://commons.wikimedia.org/wiki/File:Papili
 ## Performance
 
 <!-- benchmark:start -->
-Measured 2026-09-06 with Node v24.11.1 on Intel(R) Core(TM) Ultra 9 275HX, win32 x64. Algorithm v1.
+Measured 2026-12-12 with Node v24.11.1 on Intel(R) Core(TM) Ultra 9 275HX, win32 x64. Algorithm v1.
 
 | Input | Pixels | Median | p95 |
 | --- | --- | ---: | ---: |
-| butterfly | 512 × 384 | 29.9 ms | 59.9 ms |
-| butterfly | 1024 × 768 | 102.6 ms | 113.7 ms |
-| butterfly | 2048 × 1536 | 414.8 ms | 440.9 ms |
-| botanical | 379 × 512 | 28.5 ms | 40.4 ms |
-| botanical | 758 × 1024 | 109.8 ms | 129.3 ms |
-| botanical | 944 × 1275 | 172.5 ms | 198.2 ms |
-| flower | 512 × 435 | 38.6 ms | 41.9 ms |
-| flower | 1024 × 871 | 167.5 ms | 190.4 ms |
-| flower | 2048 × 1741 | 717.3 ms | 769.7 ms |
-| apple | 512 × 422 | 30.1 ms | 41.5 ms |
-| apple | 1024 × 844 | 126.4 ms | 140.7 ms |
-| apple | 2011 × 1657 | 535.3 ms | 572.3 ms |
+| butterfly | 512 × 384 | 20.8 ms | 29.6 ms |
+| butterfly | 1024 × 768 | 72.3 ms | 80.2 ms |
+| butterfly | 2048 × 1536 | 308.3 ms | 482.4 ms |
+| botanical | 379 × 512 | 29.1 ms | 58.9 ms |
+| botanical | 758 × 1024 | 118.0 ms | 142.7 ms |
+| botanical | 944 × 1275 | 183.5 ms | 240.6 ms |
+| flower | 512 × 435 | 35.4 ms | 62.7 ms |
+| flower | 1024 × 871 | 174.3 ms | 216.6 ms |
+| flower | 2048 × 1741 | 802.1 ms | 964.5 ms |
+| apple | 512 × 422 | 27.4 ms | 46.3 ms |
+| apple | 1024 × 844 | 139.4 ms | 211.6 ms |
+| apple | 2011 × 1657 | 503.5 ms | 574.9 ms |
 
 5 warm-up calls and 20 timed calls per row. Times cover the synchronous TypeScript algorithm and its allocations; they exclude decoding, cropping, resizing, PNG encoding, file I/O, and worker overhead. p95 uses nearest rank. Inputs, crops, and options match the showcase cases; images are never enlarged.
 
@@ -107,17 +107,17 @@ Reproduce with `npm ci && npm run benchmark`. Regenerate previews separately wit
 | Dart | Native pixel implementation; [package and usage](packages/dart) |
 | Native Flutter apps | Engine codecs and isolate processing; [adapter and usage](packages/flutter) |
 
-TypeScript and Dart implement algorithm v1 and share the same options, fixtures, and byte-exact fixture alpha output. Image decoding, file access, and platform integration stay in adapters. The Flutter isolate adapter targets native apps; browser apps use the TypeScript implementation.
+TypeScript and Dart use algorithm v1 by default and support v2 with `refineEdges: true`. Both produce byte-identical alpha masks on every shared fixture. Image decoding, file access, and platform integration stay in adapters. The Flutter isolate adapter targets native apps. Browser apps use the TypeScript implementation.
 
 ## Repository layout
 
 ```text
 bordercut/
   spec/                    Language-neutral algorithm and schemas
-  fixtures/v1/             Shared cross-language conformance cases
+  fixtures/                Shared v1 and v2 conformance cases
   packages/
     typescript/            Publishable bordercut package
-    dart/                  Pure-Dart algorithm-v1 package
+    dart/                  Pure-Dart engine
     flutter/               Flutter codecs and isolate adapter
   examples/
     minimal-web/           Unbranded Web Worker integration example
@@ -239,7 +239,19 @@ for complete package usage.
 6. Seal narrow, low-contrast false cutouts while preserving wider or high-contrast openings.
 7. Clean and feather the alpha mask, then decontaminate semi-transparent edge colors.
 
-See [the algorithm v1 specification](spec/algorithm-v1.md) for the portable contract.
+See the portable contracts for [v1](spec/algorithm-v1.md) and [v2](spec/algorithm-v2.md).
+
+## Trying edge refinement
+
+If a pale rim appears around a cutout on a contrasting background, try
+`removeBackground(image, { refineEdges: true })`. With the default two-pixel
+feather, v2 estimates how much of each edge pixel belongs to the subject.
+Use `feather: 0` for a hard mask. Compare both modes on fine, pale or low-contrast details.
+Existing calls keep the v1 mask.
+
+Run `npm run compare:edges` from a checkout after `npm ci`. Open
+`build/edge-review/index.html` for full images and close-ups on three backgrounds.
+See the [edge quality audit](docs/edge-quality-audit.md) for measurements and limitations.
 
 ## Controls
 
@@ -262,10 +274,10 @@ Every implementation should:
 
 - expose the option names and defaults in `spec/options.schema.json`;
 - report its supported algorithm version;
-- pass the shared cases in `fixtures/v1/cases.json`;
+- pass the shared cases for each supported version in `fixtures/`;
 - remain deterministic for identical bytes, dimensions, options, and correction guidance.
 
-TypeScript remains the specification reference. The Dart port is independently implemented and must retain byte-exact alpha compatibility with every published algorithm-v1 fixture.
+TypeScript remains the specification reference. The independent Dart port must retain byte-exact alpha compatibility with every published fixture for both versions.
 
 ## Known limits
 

@@ -79,7 +79,7 @@ final class PixelImage {
   final Uint8ClampedList data;
 }
 
-/// Controls for algorithm-v1 segmentation, cleanup, and edge handling.
+/// Controls for segmentation, cleanup, and edge handling.
 final class BorderCutOptions {
   const BorderCutOptions({
     this.tolerance = 46,
@@ -89,6 +89,7 @@ final class BorderCutOptions {
     this.protectCenter = true,
     this.recoverPaleSubject = true,
     this.interiorBackground = false,
+    this.refineEdges = false,
   });
 
   /// Creates options from the portable JSON option contract.
@@ -101,6 +102,7 @@ final class BorderCutOptions {
       'protectCenter',
       'recoverPaleSubject',
       'interiorBackground',
+      'refineEdges',
     };
     for (final name in json.keys) {
       if (!names.contains(name)) {
@@ -110,7 +112,7 @@ final class BorderCutOptions {
 
     double number(String name, double fallback) {
       final value = json[name];
-      if (value == null) return fallback;
+      if (!json.containsKey(name)) return fallback;
       if (value is! num) {
         throw ArgumentError('Removal option "$name" must be a number.');
       }
@@ -119,7 +121,7 @@ final class BorderCutOptions {
 
     int integer(String name, int fallback) {
       final value = json[name];
-      if (value == null) return fallback;
+      if (!json.containsKey(name)) return fallback;
       if (value is! int) {
         throw ArgumentError('Removal option "$name" must be an integer.');
       }
@@ -128,7 +130,7 @@ final class BorderCutOptions {
 
     bool boolean(String name, bool fallback) {
       final value = json[name];
-      if (value == null) return fallback;
+      if (!json.containsKey(name)) return fallback;
       if (value is! bool) {
         throw ArgumentError('Removal option "$name" must be a boolean.');
       }
@@ -143,6 +145,7 @@ final class BorderCutOptions {
       protectCenter: boolean('protectCenter', true),
       recoverPaleSubject: boolean('recoverPaleSubject', true),
       interiorBackground: boolean('interiorBackground', false),
+      refineEdges: boolean('refineEdges', false),
     );
   }
 
@@ -166,6 +169,9 @@ final class BorderCutOptions {
 
   /// Opens confident enclosed background regions when true.
   final bool interiorBackground;
+
+  /// Use algorithm v2 to estimate edge coverage from local color contrast.
+  final bool refineEdges;
 }
 
 /// One color cluster learned from plausible boundary background pixels.

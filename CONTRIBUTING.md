@@ -49,7 +49,7 @@ npm run dev
 
 ## Portable fixtures
 
-Fixtures are ordered paint recipes in `fixtures/v1/cases.json`. They support solid or linear-gradient backgrounds, rectangular and elliptical regions, correction samples and strokes, alpha assertions, and selected diagnostic assertions. Keep cases small, deterministic, readable, and independent of image codecs.
+Fixtures are ordered paint recipes in `fixtures/v1/cases.json` and `fixtures/v2/cases.json`. They support solid or linear-gradient backgrounds, rectangular and elliptical regions, correction samples and strokes, alpha assertions, and selected diagnostic assertions. Keep cases small, deterministic, readable, and independent of image codecs.
 
 Before changing the fixture format:
 

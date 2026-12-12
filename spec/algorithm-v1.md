@@ -33,7 +33,7 @@ Every implementation returns:
 - one unsigned alpha byte per pixel;
 - diagnostics containing `algorithmVersion`, background mode, learned colors, elapsed time when available, removed fraction, background noise, recovered fraction, whether pale-subject recovery changed the result, and the derived threshold.
 
-Transparent output pixels should have RGB set to zero. Partially transparent edge pixels may be decontaminated against the learned background color.
+Transparent output pixels have RGB set to zero. Edge color correction applies only when an originally opaque pixel becomes partially transparent. A retained source pixel that was already translucent keeps its straight RGB.
 
 ## Required stages
 

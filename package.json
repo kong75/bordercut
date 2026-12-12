@@ -1,6 +1,6 @@
 {
   "name": "bordercut-workspace",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Tiny, dependency-free background removal that runs locally in browsers, Node.js, Dart, and Flutter.",
@@ -31,6 +31,8 @@
     "check:size": "node scripts/check-size.mjs",
     "docs:showcase": "npm run build --workspace bordercut && node scripts/generate-showcase.mjs",
     "benchmark": "npm run build --workspace bordercut && node scripts/benchmark.mjs",
+    "quality": "npm run build --workspace bordercut && node scripts/edge-quality.mjs",
+    "compare:edges": "npm run build --workspace bordercut && node scripts/compare-edges.mjs",
     "dev": "npm run build --workspace bordercut && npm run dev --workspace @bordercut/minimal-web-example",
     "build": "npm run build --workspace bordercut && npm run build --workspace @bordercut/minimal-web-example && npm run build --workspace @bordercut/node-sharp-example",
     "typecheck": "npm run build --workspace bordercut && npm run typecheck --workspace bordercut && npm run typecheck --workspace @bordercut/minimal-web-example && npm run typecheck --workspace @bordercut/node-sharp-example",
@@ -38,7 +40,7 @@
     "test:watch": "npm run test:watch --workspace bordercut",
     "test:pack": "node scripts/test-package.mjs",
     "test:examples": "node scripts/test-node-example.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run check:size && npm run test:examples && npm run test:pack",
+    "check": "npm run typecheck && npm test && npm run build && npm run check:size && node scripts/edge-quality.mjs && npm run test:examples && npm run test:pack",
     "pack:core": "npm pack --workspace bordercut",
     "check:release": "node scripts/check-release-metadata.mjs"
   },

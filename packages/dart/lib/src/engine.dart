@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'types.dart';
 
-/// The portable algorithm contract implemented by this package.
+/// The default algorithm version. Diagnostics report the selected version.
 const int algorithmVersion = 1;
 
 /// Default algorithm-v1 controls.
@@ -130,10 +130,10 @@ void _validateImage(PixelImage image) {
   if (image.width < 1 || image.height < 1) {
     throw RangeError('Image width and height must be positive integers.');
   }
-  final requiredLength = image.width * image.height * 4;
-  if (image.data.length < requiredLength) {
+  // Check by division so a large product cannot wrap a native integer.
+  if (image.width > image.data.length ~/ 4 ~/ image.height) {
     throw ArgumentError(
-      'Image data must contain at least $requiredLength RGBA bytes.',
+      'Image data must contain four RGBA bytes per pixel.',
     );
   }
 }
@@ -229,7 +229,7 @@ List<double> _readColor(PixelImage image, int x, int y) {
   ];
 }
 
-List<_ColorSample> _collectSamples(PixelImage image) {
+List<_ColorSample> _collectSamples(PixelImage image, bool visibleOnly) {
   final width = image.width;
   final height = image.height;
   final perimeter = math.max(1, width * 2 + height * 2 - 4);
@@ -239,6 +239,7 @@ List<_ColorSample> _collectSamples(PixelImage image) {
   void push(num x, num y, [int corner = -1]) {
     final px = _clampInt(x.round(), 0, width - 1);
     final py = _clampInt(y.round(), 0, height - 1);
+    if (visibleOnly && image.data[_pixelOffset(px, py, width) + 3] == 0) return;
     final color = _readColor(image, px, py);
     samples.add(
       _ColorSample(
@@ -557,9 +558,9 @@ _Plane _fitGradientPlane(List<_ColorSample> samples, List<_Cluster> clusters) {
   return plane;
 }
 
-_BackgroundModel _buildBackgroundModel(PixelImage image) {
-  final samples = _collectSamples(image);
-  final clusters = _makeClusters(samples);
+_BackgroundModel _buildBackgroundModel(PixelImage image, bool visibleOnly) {
+  final samples = _collectSamples(image, visibleOnly);
+  final clusters = samples.isEmpty ? <_Cluster>[] : _makeClusters(samples);
   final plane = _fitGradientPlane(samples, clusters);
   final clusterSamples = clusters.fold<int>(
     0,
@@ -906,6 +907,8 @@ Uint8List _applyStrokeRegionGuidance(
 
 double _modelDistance(
   _BackgroundModel model,
+  Float32List? evidence,
+  int index,
   double r,
   double g,
   double b,
@@ -913,8 +916,10 @@ double _modelDistance(
   double ny,
 ) {
   var nearest = double.infinity;
+  var reference = 255.0;
   for (final cluster in model.clusters) {
     final distance = _colorDistance(r, g, b, cluster.r, cluster.g, cluster.b);
+    reference = math.min(reference, distance);
     final adjusted =
         math.max(0, distance - math.min(20, cluster.spread * 0.4)) +
             (1 - cluster.reliability) * 4;
@@ -930,12 +935,16 @@ double _modelDistance(
       predicted[1],
       predicted[2],
     );
+    reference = distance;
     nearest = math.min(
       nearest,
       math.max(0, distance - model.plane.rmse * 0.35),
     );
   }
-  return nearest;
+  if (evidence != null) {
+    evidence[index] = model.clusters.isEmpty ? 0 : reference;
+  }
+  return model.clusters.isEmpty ? 255 : nearest;
 }
 
 List<double> _nearestBackgroundColor(
@@ -959,28 +968,6 @@ List<double> _nearestBackgroundColor(
   return selected == null
       ? <double>[255, 255, 255]
       : <double>[selected.r, selected.g, selected.b];
-}
-
-double _backgroundReferenceDistance(
-  _BackgroundModel model,
-  double r,
-  double g,
-  double b,
-  double nx,
-  double ny,
-) {
-  if (model.plane.enabled) {
-    final predicted = _planeColor(model.plane, nx, ny);
-    return _colorDistance(r, g, b, predicted[0], predicted[1], predicted[2]);
-  }
-  var nearest = double.infinity;
-  for (final cluster in model.clusters) {
-    nearest = math.min(
-      nearest,
-      _colorDistance(r, g, b, cluster.r, cluster.g, cluster.b),
-    );
-  }
-  return nearest;
 }
 
 double _gradientAt(PixelImage image, int x, int y) {
@@ -1063,7 +1050,7 @@ Uint8ClampedList _blurAlpha(
 ) {
   if (radius <= 0) return source;
   final horizontal = Uint8ClampedList(source.length);
-  final output = Uint8ClampedList(source.length);
+  final output = source;
   final windowSize = radius * 2 + 1;
   for (var y = 0; y < height; y += 1) {
     var sum = 0;
@@ -1477,6 +1464,30 @@ Uint8List _recoverLargeBackgroundIslands(
   return background;
 }
 
+// The local contrast estimate must be independent of the brush history to
+// keep coverage monotone as each correction is applied.
+double _refineCoverage(Float32List evidence, int width, int height, int x,
+    int y, double coverage, int feather, double noise) {
+  var peak = 0.0;
+  var floor = 255.0;
+  for (var row = math.max(0, y - 4);
+      row <= math.min(height - 1, y + 4);
+      row++) {
+    for (var col = math.max(0, x - 4);
+        col <= math.min(width - 1, x + 4);
+        col++) {
+      final distance = evidence[row * width + col];
+      peak = math.max(peak, distance);
+      floor = math.min(floor, distance);
+    }
+  }
+  if (peak == floor) return coverage;
+  final estimate = (evidence[y * width + x] - floor) / (peak - floor);
+  final weight = _smoothstep((peak - 2 * floor - noise * 3 - 8) / 24) *
+      math.min(1.0, 2 / feather);
+  return coverage + (estimate - coverage) * weight;
+}
+
 /// Removes a visually separable background from decoded RGBA [image] pixels.
 ///
 /// The operation is synchronous and deterministic. Flutter applications should
@@ -1497,12 +1508,14 @@ RemovalResult removeBackground(
   final pixelCount = width * height;
   final samples = guidance.samples;
   final strokes = guidance.strokes;
-  final model = _buildBackgroundModel(image);
+  final model = _buildBackgroundModel(image, options.refineEdges);
   final threshold = 12 + _clamp(options.tolerance, 0, 100) * 0.72;
   final scores = Float32List(pixelCount);
   final edges = Float32List(pixelCount);
   final colorCosts = Float32List(pixelCount);
-  final backgroundEvidence = Float32List(pixelCount);
+  final backgroundEvidence = options.recoverPaleSubject || options.refineEdges
+      ? Float32List(pixelCount)
+      : null;
   final markerRadius = math.max(12.0, math.min(width, height) * 0.09);
   for (var y = 0; y < height; y += 1) {
     final ny = height <= 1 ? 0.0 : y / (height - 1);
@@ -1518,16 +1531,9 @@ RemovalResult removeBackground(
       final r = image.data[offset].toDouble();
       final g = image.data[offset + 1].toDouble();
       final b = image.data[offset + 2].toDouble();
-      var score = _modelDistance(model, r, g, b, nx, ny);
+      var score =
+          _modelDistance(model, backgroundEvidence, index, r, g, b, nx, ny);
       colorCosts[index] = score;
-      backgroundEvidence[index] = _backgroundReferenceDistance(
-        model,
-        r,
-        g,
-        b,
-        nx,
-        ny,
-      );
       final edgeStrength = _gradientAt(image, x, y);
       edges[index] = edgeStrength;
       score +=
@@ -1547,17 +1553,21 @@ RemovalResult removeBackground(
       scores[index] = math.max(0, score);
     }
   }
-  var background = _markConnectedBackground(
-    image,
-    scores,
-    edges,
-    threshold,
-    samples,
-    options.edgeProtection,
-  );
+  var background = model.clusters.isEmpty
+      ? Uint8List(pixelCount)
+      : _markConnectedBackground(
+          image,
+          scores,
+          edges,
+          threshold,
+          samples,
+          options.edgeProtection,
+        );
   var subjectRecoveryApplied = false;
   var recoveredPixels = 0;
-  if (options.recoverPaleSubject) {
+  if (options.recoverPaleSubject &&
+      backgroundEvidence != null &&
+      model.clusters.isNotEmpty) {
     final recovery = _recoverPaleForeground(
       background,
       backgroundEvidence,
@@ -1570,14 +1580,10 @@ RemovalResult removeBackground(
     subjectRecoveryApplied = recovery.applied;
     recoveredPixels = recovery.recoveredPixels;
   }
-  background = _recoverLargeBackgroundIslands(
-    background,
-    scores,
-    colorCosts,
-    width,
-    height,
-    threshold,
-  );
+  if (model.clusters.isNotEmpty) {
+    _recoverLargeBackgroundIslands(
+        background, scores, colorCosts, width, height, threshold);
+  }
   background = _applyBackgroundMarkerFloods(
     image,
     background,
@@ -1588,7 +1594,7 @@ RemovalResult removeBackground(
     options.tolerance,
     options.edgeProtection,
   );
-  if (options.interiorBackground) {
+  if (options.interiorBackground && model.clusters.isNotEmpty) {
     for (var index = 0; index < background.length; index += 1) {
       if (scores[index] < threshold * 0.48) background[index] = 1;
     }
@@ -1660,6 +1666,7 @@ RemovalResult removeBackground(
       rawAlpha[index] = 255;
       continue;
     }
+    if (options.refineEdges) continue;
     final transition = (scores[index] - threshold * 0.68) / (threshold * 0.64);
     rawAlpha[index] = (_smoothstep(transition) * 255).round();
   }
@@ -1674,7 +1681,15 @@ RemovalResult removeBackground(
       final index = y * width + x;
       final offset = index * 4;
       final sourceAlpha = image.data[offset + 3] / 255;
-      final finalAlpha = (alpha[index] * sourceAlpha).round();
+      var coverage = alpha[index] / 255;
+      if (options.refineEdges &&
+          backgroundEvidence != null &&
+          coverage > 0 &&
+          coverage < 1) {
+        coverage = _refineCoverage(backgroundEvidence, width, height, x, y,
+            coverage, options.feather, model.noise);
+      }
+      final finalAlpha = (coverage * 255 * sourceAlpha).round();
       alpha[index] = finalAlpha;
       if (finalAlpha < 128) removed += 1;
       final r = image.data[offset].toDouble();
@@ -1683,10 +1698,12 @@ RemovalResult removeBackground(
       var outputR = r;
       var outputG = g;
       var outputB = b;
-      final normalizedAlpha = finalAlpha / 255;
-      if (normalizedAlpha > 0.06 && normalizedAlpha < 0.98) {
+      if (model.clusters.isNotEmpty &&
+          sourceAlpha == 1 &&
+          coverage > 0.06 &&
+          coverage < 0.98) {
         final bg = _nearestBackgroundColor(model, r, g, b, nx, ny);
-        final safeAlpha = math.max(0.22, normalizedAlpha);
+        final safeAlpha = math.max(0.22, coverage);
         final correctedR = _clamp(
           (r - (1 - safeAlpha) * bg[0]) / safeAlpha,
           0,
@@ -1702,7 +1719,7 @@ RemovalResult removeBackground(
           0,
           255,
         );
-        final mix = (1 - normalizedAlpha) * 0.72;
+        final mix = (1 - coverage) * 0.72;
         outputR = r + (correctedR - r) * mix;
         outputG = g + (correctedG - g) * mix;
         outputB = b + (correctedB - b) * mix;
@@ -1728,7 +1745,7 @@ RemovalResult removeBackground(
     mask: PixelImage(width: width, height: height, data: mask),
     alpha: alpha,
     diagnostics: RemovalDiagnostics(
-      algorithmVersion: algorithmVersion,
+      algorithmVersion: options.refineEdges ? 2 : algorithmVersion,
       mode: mode,
       colors: <BackgroundColor>[
         for (final cluster in model.clusters)

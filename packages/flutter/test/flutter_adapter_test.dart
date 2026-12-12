@@ -27,6 +27,17 @@ void main() {
     expect(result.diagnostics.algorithmVersion, algorithmVersion);
   });
 
+  test('isolate preserves translucent subjects with edge refinement', () async {
+    final data = Uint8ClampedList(5 * 5 * 4);
+    data.setAll(4 * 12, [120, 85, 60, 128]);
+    final result = await removeBackgroundInIsolate(
+      PixelImage(width: 5, height: 5, data: data),
+      options: const BorderCutOptions(refineEdges: true),
+    );
+    expect(result.diagnostics.algorithmVersion, 2);
+    expect(result.image.data, data);
+  });
+
   test('PNG encoding and decoding preserve dimensions', () async {
     final image = PixelImage(
       width: 2,
@@ -85,6 +96,7 @@ void main() {
   test('rejects invalid pixel dimensions and buffers before encoding',
       () async {
     for (final image in <PixelImage>[
+      PixelImage(width: 1 << 32, height: 1 << 32, data: Uint8ClampedList(4)),
       PixelImage(width: 0, height: 1, data: Uint8ClampedList(4)),
       PixelImage(width: 1, height: -1, data: Uint8ClampedList(4)),
       PixelImage(width: 2, height: 1, data: Uint8ClampedList(7)),

@@ -1,6 +1,6 @@
 {
   "name": "bordercut",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "description": "Tiny, dependency-free background removal. Runs locally in browsers, Web Workers, and Node.js without model downloads.",
   "license": "MIT",

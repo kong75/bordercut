@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["algorithmVersion", "cases"],
   "properties": {
-    "algorithmVersion": { "const": 1 },
+    "algorithmVersion": { "enum": [1, 2] },
     "cases": {
       "type": "array",
       "minItems": 1,

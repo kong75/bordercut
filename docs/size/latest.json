@@ -1,5 +1,5 @@
 {
-  "packageVersion": "0.2.1",
+  "packageVersion": "0.3.0",
   "node": "v24.11.1",
   "esbuild": "0.28.2",
   "units": "bytes; 1 kB = 1000 bytes",
@@ -7,19 +7,19 @@
   "entries": [
     {
       "file": "core.min.js",
-      "minifiedBytes": 20640,
-      "gzipBytes": 7889,
-      "brotliBytes": 6923,
+      "minifiedBytes": 19793,
+      "gzipBytes": 7980,
+      "brotliBytes": 7050,
       "gzipBudgetBytes": 8000,
-      "sha256": "39c9fdc09aa8c47fccedeb8acecc1ed350ac50a3bc95e84cde531767971d1ac4"
+      "sha256": "1edd33606b4b097b0f02dddae042728e9ed400f333babf9d1e644cbacfe59f90"
     },
     {
       "file": "browser.min.js",
-      "minifiedBytes": 22727,
-      "gzipBytes": 8739,
-      "brotliBytes": 7664,
+      "minifiedBytes": 21880,
+      "gzipBytes": 8838,
+      "brotliBytes": 7801,
       "gzipBudgetBytes": 9000,
-      "sha256": "163c06c6b1f6074fba93c94173c71e436d91b788f93e63d39726edd843bc5db3"
+      "sha256": "64a42d5c9dc6a3acfa2ec1c8c9ed569d5d7537a9708ba20720216d190f8322dd"
     }
   ]
 }

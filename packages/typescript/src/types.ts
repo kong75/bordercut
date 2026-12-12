@@ -46,6 +46,8 @@ export interface RemovalOptions {
   protectCenter: boolean;
   recoverPaleSubject: boolean;
   interiorBackground: boolean;
+  /** Use algorithm v2 to estimate edge coverage from local color contrast. */
+  refineEdges?: boolean;
 }
 
 export interface BackgroundColor {

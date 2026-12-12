@@ -4,6 +4,22 @@ All notable changes to BorderCut are documented here. The project follows Semant
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-12
+
+### Added
+
+- Opt into algorithm v2 with `refineEdges: true` in TypeScript and Dart. The v1 mask remains the default.
+- Six shared reference masks, a synthetic edge quality check and a local comparison viewer.
+
+### Fixed
+
+- Preserve straight RGB on retained translucent pixels and avoid estimating a v2 background from fully transparent border samples.
+- Reject explicit null guidance arrays in TypeScript, null JSON options in Dart and oversized RGBA dimensions in Dart and Flutter.
+
+### Maintenance
+
+- Freeze TypeScript defaults, reuse the raw mask during feathering and avoid allocating the distance buffer when both pale recovery and edge refinement are off.
+
 ## 0.2.1 - 2026-12-12
 
 ### Added
